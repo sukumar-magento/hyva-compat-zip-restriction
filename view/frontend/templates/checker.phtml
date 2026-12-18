@@ -1,0 +1,215 @@
+<?php
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * Zip code checker on Hyvä (product page and cart): same check URL and response as the base RequireJS widget
+ */
+declare(strict_types=1);
+
+use Hyva\Theme\ViewModel\HyvaCsp;
+use Magento\Framework\Escaper;
+use Mage2Expert\ZipRestriction\Block\Frontend\Checker;
+
+/** @var Checker $block */
+/** @var Escaper $escaper */
+/** @var HyvaCsp $hyvaCsp */
+
+if (!$block->canShow()) {
+    return;
+}
+$uid = $escaper->escapeHtmlAttr($block->getUid());
+$popup = $block->isPopup();
+$widget = json_decode($block->getWidgetConfig(), true);
+$options = (array) ($widget['Mage2Expert_ZipRestriction/js/checker'] ?? []);
+$location = $block->getLocation();
+$classes = 'm2e-zip-checker my-4 m2e-zip-checker--' . ($popup ? 'popup' : 'inline') . ' m2e-zip-checker--' . $location;
+if ($location === 'cart') {
+    $classes .= ' pb-4 border-b border-container';
+}
+?>
+<div class="<?= $escaper->escapeHtmlAttr($classes) ?>"
+     data-role="m2e-zip-checker"
+     data-check-url="<?= $escaper->escapeUrl((string) ($options['checkUrl'] ?? '')) ?>">
+    <?php if ($popup): ?>
+        <button type="button" class="font-semibold underline text-primary m2e-zip-checker__open" data-role="m2e-zip-open">
+            <?= $escaper->escapeHtml($block->getCheckerMessage()) ?>
+        </button>
+        <div class="m2e-zip-checker__result" data-role="m2e-zip-summary" role="status" aria-live="polite"></div>
+        <dialog class="m2e-zip-checker__modal w-full max-w-md p-6 rounded-lg shadow-xl" data-role="m2e-zip-modal"
+                aria-labelledby="m2e-zip-title-<?= /* @noEscape */ $uid ?>">
+            <div class="flex items-start justify-between gap-4 mb-4">
+                <h2 class="text-lg font-semibold" id="m2e-zip-title-<?= /* @noEscape */ $uid ?>">
+                    <?= $escaper->escapeHtml($block->getCheckerMessage()) ?>
+                </h2>
+                <button type="button" class="p-1 -m-1 text-gray-500 hover:text-black" data-role="m2e-zip-close"
+                        aria-label="<?= $escaper->escapeHtmlAttr(__('Close')) ?>">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24"
+                         stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <?php if ($block->getPopupDesign() !== ''): ?>
+                <div class="mb-4 prose m2e-zip-checker__design"><?= /* @noEscape */ $block->getPopupDesign() ?></div>
+            <?php endif; ?>
+    <?php else: ?>
+        <div class="mb-2 font-semibold m2e-zip-checker__title" id="m2e-zip-title-<?= /* @noEscape */ $uid ?>">
+            <?= $escaper->escapeHtml($block->getCheckerMessage()) ?>
+        </div>
+    <?php endif; ?>
+            <form class="m2e-zip-checker__form" data-role="m2e-zip-form" novalidate>
+                <label class="sr-only" for="m2e-zip-input-<?= /* @noEscape */ $uid ?>">
+                    <?= $escaper->escapeHtml(__('Zip Code')) ?>
+                </label>
+                <div class="flex gap-2 max-w-sm m2e-zip-checker__control">
+                    <input type="text"
+                           id="m2e-zip-input-<?= /* @noEscape */ $uid ?>"
+                           class="form-input flex-1 min-w-0"
+                           name="zip"
+                           data-role="m2e-zip-input"
+                           maxlength="64"
+                           autocomplete="postal-code"
+                           placeholder="<?= $escaper->escapeHtmlAttr(__('Enter zip code')) ?>"/>
+                    <button type="submit" class="btn btn-primary shrink-0 disabled:opacity-60 m2e-zip-checker__submit"
+                            data-role="m2e-zip-submit">
+                        <?= $escaper->escapeHtml(__('Check')) ?>
+                    </button>
+                </div>
+            </form>
+            <div class="m2e-zip-checker__result" data-role="m2e-zip-result" role="status" aria-live="polite"></div>
+    <?php if ($popup): ?>
+        </dialog>
+    <?php endif; ?>
+</div>
+<script>
+    (() => {
+        if (window.m2eZipCheckerInit) {
+            window.m2eZipCheckerInit();
+            return;
+        }
+        const KEY = 'm2e-zip-restriction-zip';
+        const storage = {
+            get() {
+                try {
+                    return window.localStorage.getItem(KEY) || '';
+                } catch (e) {
+                    return '';
+                }
+            },
+            set(zip) {
+                try {
+                    window.localStorage.setItem(KEY, zip);
+                } catch (e) {
+                    // storage unavailable (private mode)
+                }
+            }
+        };
+        const messages = {
+            empty: '<?= $escaper->escapeJs(__('Please enter a zip code.')) ?>',
+            failed: '<?= $escaper->escapeJs(__('Could not check the zip code. Please try again.')) ?>'
+        };
+
+        const render = (targets, response) => {
+            const ok = !!response.available;
+            targets.forEach((target) => {
+                if (!target) {
+                    return;
+                }
+                const box = document.createElement('div');
+                box.className = 'message flex-col items-start gap-1 mt-3 mb-0 text-sm ' + (ok
+                    ? 'success m2e-zip-available'
+                    : 'error m2e-zip-unavailable');
+                const text = document.createElement('div');
+                text.textContent = response.message || '';
+                box.appendChild(text);
+                if (ok && response.estimated_message) {
+                    const est = document.createElement('div');
+                    est.className = 'font-semibold m2e-zip-estimated';
+                    est.textContent = response.estimated_message;
+                    box.appendChild(est);
+                }
+                target.replaceChildren(box);
+            });
+        };
+
+        const setup = (root) => {
+            root.dataset.m2eZipReady = '1';
+            const url = root.dataset.checkUrl;
+            const form = root.querySelector('[data-role="m2e-zip-form"]');
+            const input = root.querySelector('[data-role="m2e-zip-input"]');
+            const submit = root.querySelector('[data-role="m2e-zip-submit"]');
+            const targets = [
+                root.querySelector('[data-role="m2e-zip-result"]'),
+                root.querySelector('[data-role="m2e-zip-summary"]')
+            ];
+            const modal = root.querySelector('[data-role="m2e-zip-modal"]');
+            let controller = null;
+
+            const check = (zip, silent) => {
+                if (controller) {
+                    controller.abort();
+                }
+                controller = new AbortController();
+                root.classList.add('m2e-zip-checker--loading');
+                submit.disabled = true;
+                fetch(url + (url.indexOf('?') === -1 ? '?' : '&') + 'zip=' + encodeURIComponent(zip), {
+                    headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
+                    cache: 'no-store',
+                    signal: controller.signal
+                }).then((res) => {
+                    if (!res.ok) {
+                        throw new Error(String(res.status));
+                    }
+                    return res.json();
+                }).then((response) => {
+                    storage.set(zip);
+                    render(targets, response);
+                    window.dispatchEvent(new CustomEvent('m2e-zip-checked', {detail: response}));
+                }).catch((e) => {
+                    if (!silent && e.name !== 'AbortError') {
+                        render(targets, {available: false, message: messages.failed});
+                    }
+                }).finally(() => {
+                    root.classList.remove('m2e-zip-checker--loading');
+                    submit.disabled = false;
+                });
+            };
+
+            form.addEventListener('submit', (event) => {
+                event.preventDefault();
+                const zip = input.value.trim();
+                if (!zip) {
+                    render(targets, {available: false, message: messages.empty});
+                    input.focus();
+                    return;
+                }
+                check(zip, false);
+            });
+
+            if (modal) {
+                root.querySelector('[data-role="m2e-zip-open"]').addEventListener('click', () => {
+                    modal.showModal();
+                    input.focus();
+                });
+                root.querySelector('[data-role="m2e-zip-close"]').addEventListener('click', () => modal.close());
+                modal.addEventListener('click', (event) => {
+                    if (event.target === modal) {
+                        modal.close();
+                    }
+                });
+            }
+
+            const remembered = storage.get();
+            if (remembered) {
+                input.value = remembered;
+                check(remembered, true);
+            }
+        };
+
+        window.m2eZipCheckerInit = () => {
+            document.querySelectorAll('[data-role="m2e-zip-checker"]:not([data-m2e-zip-ready])').forEach(setup);
+        };
+        window.m2eZipCheckerInit();
+    })();
+</script>
+<?php $hyvaCsp->registerInlineScript() ?>

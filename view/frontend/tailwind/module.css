@@ -1,0 +1,14 @@
+@source "../templates";
+@source "../layout";
+/**
+ * Copyright © Mage2Expert. All rights reserved.
+ *
+ * Mage2Expert Zip Code Restriction on Hyvä
+ */
+.m2e-zip-checker--loading .m2e-zip-checker__control {
+    opacity: .6;
+}
+
+.m2e-zip-checker__modal::backdrop {
+    background: rgb(0 0 0 / 50%);
+}
